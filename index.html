@@ -1,7 +1,206 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Control académico CUT</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#182a42;font:15px system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:28px}header{background:#142c49;color:white;padding:24px;border-radius:16px}h1{margin:0;font-size:30px}header p{margin-bottom:0;color:#cbd9e9}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}.card,section{background:white;border:1px solid #dce3ec;border-radius:14px;padding:18px}.value{font-size:30px;font-weight:700;display:block;margin-top:8px}small{color:#66758a}input{font:inherit;border:1px solid #bac9dc;border-radius:7px;padding:9px;width:72px;background:#f1f6ff;color:#173b68}input:disabled{background:#e5e7eb;color:#8791a0;cursor:not-allowed} .general td{background:#eaf0f7;font-weight:700} input:invalid{border-color:#b91c1c} .scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:1100px}th,td{padding:12px 8px;text-align:center;border-bottom:1px solid #e1e7ee}th{background:#eaf0f7;font-size:12px}th:first-child,td:first-child{text-align:left;min-width:170px}td{font-variant-numeric:tabular-nums}.ok{color:#087746;font-weight:600}.bad{color:#b42318;font-weight:600}.line{display:flex;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid #e1e7ee}button{background:#203e60;color:white;border:0;border-radius:8px;padding:10px 15px;cursor:pointer}h2{font-size:18px;margin-top:0}section{margin:16px 0}@media(max-width:600px){main{padding:12px}h1{font-size:23px}.line{flex-direction:column;gap:5px}}
-</style></head><body><main><header><h1>Control académico · CUT</h1><p>Psicología | Calculadora de calificaciones</p></header><div class="cards"><div class="card">Meta general y por materia<span class="value"><input id="goal" type="number" min="0" max="10" step="0.01" value="10" aria-label="Meta general"></span></div><div class="card">Promedio general actual<span class="value" id="current">—</span></div><div class="card">Máximo final CUT<span class="value" id="maximum">10.00</span></div><div class="card">Parciales registrados<span class="value" id="count">0/20</span></div></div><section><h2>Calificaciones por materia</h2><p><small>Introduce notas de 0 a 10. Deja vacíos los parciales pendientes. Tus datos se guardan en este navegador.</small></p><div class="scroll"><table><thead><tr><th>Materia</th><th>Parcial 1</th><th>Parcial 2</th><th>Parcial 3</th><th>Parcial 4</th><th>Prom. CUT</th><th>Prom. real</th><th>Pendientes</th><th>Máximo final</th><th>Nota siguiente para meta</th><th>Nota restante para meta</th><th>Estado</th></tr></thead><tbody id="rows"></tbody></table></div></section><section><h2>Plan para alcanzar la meta general</h2><div id="plan"></div></section><section><h2>Becas · Promedio general</h2><div id="scholarships"></div><p><small>Indicadores del promedio actual, no confirmación oficial de otorgamiento de beca.</small></p></section><button id="reset">Borrar calificaciones</button><p><small>Herramienta estudiantil independiente. Basada en el Excel Control CUT v2.</small></p></main><script>
-const names=['TIC','Taller de Expresión','Desarrollo Sustentable','Psicología Europea','Anatomía y Fisiología'];const $=id=>document.getElementById(id);const key='cut-control-v2';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch{};if(Number.isFinite(saved.goal)&&saved.goal>=0&&saved.goal<=10)$('goal').value=saved.goal;const inputs=[];names.forEach((name,i)=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+name+'</td>'+Array.from({length:4},(_,j)=>`<td><input type="number" min="0" max="10" step="0.01" aria-label="${name}, parcial ${j+1}"></td>`).join('')+Array.from({length:7},()=>'<td>—</td>').join('');$('rows').append(tr);inputs.push([...tr.querySelectorAll('input')]);inputs[i].forEach((x,j)=>{const v=saved.grades?.[i]?.[j];if(typeof v==='number'&&v>=0&&v<=10)x.value=v;});});
-const generalRow=document.createElement("tr");generalRow.className="general";generalRow.innerHTML="<td>Promedio general del parcial</td>"+Array.from({length:4},(_,j)=>`<td><input type="number" min="0" max="10" step="0.01" aria-label="Promedio general parcial ${j+1}"></td>`).join("")+"<td colspan=7 id=generalNote></td>";$("rows").append(generalRow);const totals=[...generalRow.querySelectorAll("input")];totals.forEach((x,j)=>{if(typeof saved.totals?.[j]==="number")x.value=saved.totals[j]});
-const trunc=x=>Math.floor(Math.round(x*1e10)/1e9)/10;const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;const ceil2=x=>Math.max(0,Math.ceil(Math.round(x*1e10)/1e8)/100);const fmt=x=>x.toFixed(2);const valid=x=>x.value!==''&&x.validity.valid&&Number.isFinite(x.valueAsNumber);const line=(a,b,cls='')=>`<div class="line"><span>${a}</span><strong class="${cls}">${b}</strong></div>`;function update(){const goal=valid($('goal'))?$('goal').valueAsNumber:null;const totalsValues=totals.map(x=>valid(x)?x.valueAsNumber:null);const aggregate=totalsValues.some(x=>x!==null);inputs.forEach(row=>row.forEach((x,j)=>{x.disabled=totalsValues[j]!==null}));const grades=inputs.map(row=>row.map(x=>valid(x)?x.valueAsNumber:null));const effective=grades.map(row=>row.map((x,j)=>totalsValues[j]??x));$('generalNote').textContent=aggregate?'Modo general activo: proyección estimada; no se conocen las notas individuales.':'Opcional: sustituye las notas individuales de esa columna.';const data=effective.map(row=>{const v=row.filter(x=>x!==null),n=v.length,s=v.reduce((a,b)=>a+b,0),h=4-n;return {n,s,h,cut:n?trunc(s/n):null,max:trunc((s+10*h)/4)}});const count=data.reduce((s,d)=>s+d.n,0),current=mean(data.filter(d=>d.n).map(d=>d.cut)),max=mean(data.map(d=>d.max));const actualCurrent=aggregate?mean(effective.flat().filter(x=>x!==null)):current; $('current').textContent=count?fmt(actualCurrent)+(aggregate?'*':''):'—';$('maximum').textContent=fmt(max)+(aggregate?'*':'');$('count').textContent=count+'/20';const threshold=goal===null?null:Math.ceil(Math.round(goal*1e10)/1e9)/10;const needed=x=>x>10?'No alcanzable':fmt(x);data.forEach((d,i)=>{const cells=$('rows').children[i].cells;const next=d.h&&goal!==null?needed(ceil2((d.n+1)*threshold-d.s)):'—';const remain=d.h&&goal!==null?needed(ceil2((4*threshold-d.s)/d.h)):'—';const state=goal===null?'—':d.max+1e-9<goal?'No alcanzable':trunc(d.s/4)+1e-9>=goal?'Meta asegurada':'En curso';[d.n?d.cut.toFixed(1):'—',d.n?fmt(d.s/d.n):'—',d.h,d.max.toFixed(1),next,remain,state].forEach((v,j)=>{cells[j+5].textContent=aggregate?'—':v;cells[j+5].className=/No alcanzable/.test(v)?'bad':v==='Meta asegurada'?'ok':'';});});function common(all){if(goal===null)return '—';if(count===20)return 'Completo';for(let k=0;k<=1000;k++){let x=k/100;let p=mean(data.map(d=>{let extra=all?d.h:Math.min(d.h,1);return trunc((d.s+extra*x)/(d.n+extra));}));if(p+1e-9>=goal)return fmt(x);}return 'Imposible';}const status=goal===null?'—':max+1e-9<goal?'Imposible':count===20?'Alcanzada':'Alcanzable';$('plan').innerHTML=(aggregate?'<p><small>* Proyección: se usa el promedio general como nota común para calcular escenarios. El truncamiento CUT real por materia puede variar.</small></p>':'')+line('Nota común mínima en el próximo parcial pendiente',common(false))+line('Nota común mínima en TODOS los parciales pendientes',common(true))+line('Promedio aritmético de notas registradas',count?fmt(data.reduce((s,d)=>s+d.s,0)/count):'—')+line('Estado de la meta final',status,status==='Imposible'?'bad':'');$('scholarships').innerHTML=[[8.5,'Institucional'],[9.5,'Excelencia']].map(([t,n])=>line('Beca '+n+' · '+fmt(t),!count?'Sin calificaciones':actualCurrent+1e-9>=t?'Promedio alcanzado':'Aún no alcanzada',count&&actualCurrent+1e-9>=t?'ok':'')).join('');try{localStorage.setItem(key,JSON.stringify({goal:goal??10,grades,totals:totalsValues}))}catch{}}document.addEventListener('input',update);$('reset').onclick=()=>{if(confirm('¿Borrar todas las calificaciones guardadas?')){[...inputs.flat(),...totals].forEach(x=>x.value='');update()}};update();
-</script></body></html>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculadora CUT · Cierre del 4to parcial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f4f8;color:#192c44;font:16px system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:24px 16px}
+header{background:#17324f;color:white;padding:24px;border-radius:18px}
+h1{font-size:26px;margin:0}
+header p{margin:8px 0 0;color:#d3e2f2}
+section{background:white;border:1px solid #dce4ee;border-radius:16px;padding:20px;margin-top:16px}
+label{display:block;font-weight:600}
+input{width:100%;border:1px solid #b9c9db;background:#f3f7fc;color:#17324f;font:inherit;padding:12px;border-radius:9px;margin-top:7px}
+input:invalid{border-color:#b42318}
+.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.slots label{font-size:13px}
+.slots input{padding:10px 6px;text-align:center}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric{background:#edf3fa;border-radius:12px;padding:16px}
+.metric strong{display:block;font-size:29px;margin-top:6px;font-variant-numeric:tabular-nums}
+.metric span,.note{color:#52667c;font-size:13px}
+h2{font-size:18px;margin:0 0 12px}
+#status{font-weight:600;margin-top:14px}
+button{border:0;background:#17324f;color:white;padding:12px 16px;border-radius:9px;font:inherit;cursor:pointer;margin-top:14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.metric strong{font-size:25px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>                         BECADOS UNIVERSIDAD DE TIJUANA CUT</h1>
+<h3>@danielaguayomx</h3>
+</header>
+
+<section>
+  <label for="avg">Promedio general actual </label>
+  <input id="avg" type="number" min="0" max="10" step="0.01" placeholder="ingresa el promedio general en la boleta" inputmode="decimal">
+  <p class="note"> esto solo aplica cuando ya tienes las calificaciones del 3er parcial.</p>
+
+  <h2>Calificaciones publicadas · parcial 4</h2>
+  <div class="slots" id="slots"></div>
+  <p class="note">Las notas publicadas ya deben estar incluidas en el promedio general. Deja vacías las pendientes.</p>
+
+  <label for="goal">Calificación deseada</label>
+  <input id="goal" type="number" min="0" max="10" step="0.01" value="9.50">
+
+  <div class="actions">
+    <button id="reset" type="button">Limpiar datos</button>
+  </div>
+</section>
+
+<section>
+  <h2>¿Qué necesito para llegar a mi meta?</h2>
+  <div class="grid">
+    <div class="metric">
+      <span id="neededLabel">Calificación media pendiente · meta aritmética</span>
+      <strong id="needed">—</strong>
+    </div>
+    <div class="metric">
+      <span id="safeLabel">Nota común para asegurar meta CUT</span>
+      <strong id="safe">—</strong>
+    </div>
+  </div>
+  <div id="maxSection" class="metric" style="margin-top:12px" hidden>
+    <span>Máximo promedio alcanzable · obteniendo 10 en todas las pendientes</span>
+    <div class="grid" style="margin-top:10px">
+      <div><span>Aritmético</span><strong id="maxReal">—</strong></div>
+      <div><span>CUT · máximo estimado</span><strong id="maxCut">—</strong></div>
+    </div>
+    <p class="note" id="maxNote" style="margin-bottom:0"></p>
+  </div>
+  <p id="status" class="note" aria-live="polite"></p>
+
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const key = 'cut-cierre-v2-lite';
+
+for (let i = 1; i <= 5; i++) {
+  const l = document.createElement('label');
+  l.textContent = 'Materia ' + i;
+  l.innerHTML += `<input id="s${i}" type="number" min="0" max="10" step="0.01" placeholder="N/A" inputmode="decimal">`;
+  $('slots').append(l);
+}
+
+const slots = Array.from({length: 5}, (_, i) => $('s' + (i + 1)));
+const fields = [$('avg'), $('goal'), ...slots];
+
+try {
+  const old = JSON.parse(localStorage.getItem(key) || '{}');
+  fields.forEach(x => { if (old[x.id] != null) x.value = old[x.id]; });
+} catch {}
+
+const val = x => x.value !== '' && x.validity.valid ? x.valueAsNumber : null;
+const fmt = x => x.toFixed(2);
+const ceil2 = x => Math.max(0, Math.ceil((x - 1e-9) * 100) / 100);
+const set = (id, x) => { const el = $(id); if (el) el.textContent = x; };
+
+function calc() {
+  try {
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(fields.map(x => [x.id, x.value]))));
+  } catch {}
+
+  const a = val($('avg'));
+  const g = val($('goal'));
+  const known = slots.map(val).filter(x => x !== null);
+  const m = 5 - known.length;        // pendientes en parcial 4
+  const n = 20 - m;                  // notas ya integradas en el promedio general
+
+  $('maxSection').hidden = true;
+  set('maxReal', '—'); set('maxCut', '—'); set('maxNote', '');
+  $('maxReal').style.color = ''; $('maxCut').style.color = '';
+  set('needed', '—');
+  set('safe', '—');
+  set('status', '');
+  set('neededLabel', 'Calificación media pendiente · meta aritmética');
+  set('safeLabel', 'Nota común para asegurar meta CUT');
+  $('needed').style.color = ''; $('safe').style.color = '';
+
+  if (fields.some(x => x.value !== '' && !x.validity.valid)) {
+    set('status', 'Introduce notas válidas entre 0 y 10, con hasta dos decimales.');
+    return;
+  }
+  if (a === null || g === null) return;
+
+  const sum = a * n;
+  const ks = known.reduce((s, x) => s + x, 0);
+
+  if (sum - ks < -0.005 * n - 1e-9 || sum - ks > 150 + 0.005 * n + 1e-9) {
+    set('status', 'El promedio y las notas publicadas no son compatibles con 15 notas previas de 0 a 10.');
+    return;
+  }
+
+  const need = m ? ceil2((20 * g - sum) / m) : null;
+
+  const lowSum = Math.max(ks, sum - 0.005 * n);
+  const highSum = Math.min(150 + ks, sum + 0.005 * n);
+
+  function cutRange(x) {
+    const lo = (lowSum + m * x) / 20;
+    const hi = (highSum + m * x) / 20;
+    return [
+      Math.max(0, Math.floor((lo - 0.1) * 50 + 1e-8) / 50 + 0.02),
+      Math.min(10, Math.floor(hi * 50 + 1e-8) / 50)
+    ];
+  }
+
+  let safe = null;
+  if (m) {
+    for (let k = 0; k <= 1000; k++) {
+      const x = k / 100;
+      const [cutLo] = cutRange(x);
+      if (cutLo + 1e-9 >= g) {
+        safe = x;
+        break;
+      }
+    }
+  }
+
+  const maxArithmetic = (sum + m * 10) / 20;
+  const [cutMin, cutMax] = cutRange(10);
+  $('maxSection').hidden = !(m > 0 && need <= 10);
+  const color = ok => ok ? '#15803d' : '#b91c1c';
+  set('maxReal', fmt(maxArithmetic));
+  set('maxCut', fmt(cutMax));
+  $('maxReal').style.color = color(maxArithmetic + 1e-9 >= g);
+  $('maxCut').style.color = color(cutMax + 1e-9 >= g);
+  set('maxNote', 'Rango CUT estimado: ' + fmt(cutMin) + '–' + fmt(cutMax) + '. ' + (m ? m + ' materia(s) pendiente(s) simuladas con 10.' : 'Todas las calificaciones publicadas.'));
+  if (!m || need > 10) {
+    set('neededLabel', m ? 'Máximo promedio aritmético posible' : 'Promedio aritmético final');
+    set('needed', fmt(maxArithmetic));
+    $('needed').style.color = color(maxArithmetic + 1e-9 >= g);
+  } else {
+    set('needed', fmt(need));
+    $('needed').style.color = color(true);
+  }
+  if (!m || safe === null) {
+    set('safeLabel', m ? 'Máximo promedio CUT posible (estimado)' : 'Promedio CUT máximo estimado');
+    set('safe', fmt(cutMax));
+    $('safe').style.color = color(cutMax + 1e-9 >= g);
+  } else {
+    set('safe', fmt(safe));
+    $('safe').style.color = color(true);
+  }
+  if (safe === null || !m) {
+    set('status', 'Rango de calificación de CUT estimado: ' + fmt(cutMin) + '–' + fmt(cutMax));
+  }
+
+}
+
+document.addEventListener('input', calc);
+$('reset').onclick = () => {
+  fields.forEach(x => x.value = x.id === 'goal' ? '9.50' : '');
+  calc();
+};
+
+calc();
+</script>
+</body>
+</html>

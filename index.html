@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculadora CUT · Cierre del 4to parcial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f4f8;color:#192c44;font:16px system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:24px 16px}
+header{background:#17324f;color:white;padding:24px;border-radius:18px}
+h1{font-size:26px;margin:0}
+header p{margin:8px 0 0;color:#d3e2f2}
+section{background:white;border:1px solid #dce4ee;border-radius:16px;padding:20px;margin-top:16px}
+label{display:block;font-weight:600}
+input{width:100%;border:1px solid #b9c9db;background:#f3f7fc;color:#17324f;font:inherit;padding:12px;border-radius:9px;margin-top:7px}
+input:invalid{border-color:#b42318}
+.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.slots label{font-size:13px}
+.slots input{padding:10px 6px;text-align:center}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric{background:#edf3fa;border-radius:12px;padding:16px}
+.metric strong{display:block;font-size:29px;margin-top:6px;font-variant-numeric:tabular-nums}
+.metric span,.note{color:#52667c;font-size:13px}
+h2{font-size:18px;margin:0 0 12px}
+#status{font-weight:600;margin-top:14px}
+button{border:0;background:#17324f;color:white;padding:12px 16px;border-radius:9px;font:inherit;cursor:pointer;margin-top:14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.metric strong{font-size:25px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>                         BECADOS UNIVERSIDAD DE TIJUANA CUT</h1>
+<h3>@danielaguayomx</h3>
+</header>
+
+<section>
+  <label for="avg">Promedio general actual </label>
+  <input id="avg" type="number" min="0" max="10" step="0.01" placeholder="ingresa el promedio general en la boleta" inputmode="decimal">
+  <p class="note"> esto solo aplica cuando ya tienes las calificaciones del 3er parcial.</p>
+
+  <h2>Calificaciones publicadas · parcial 4</h2>
+  <div class="slots" id="slots"></div>
+  <p class="note">.</p>
+
+  <label for="goal">Calificación deseada</label>
+  <input id="goal" type="number" min="0" max="10" step="0.01" value="9.50">
+
+  <div class="actions">
+    <button id="reset" type="button">Limpiar datos</button>
+  </div>
+</section>
+
+<section>
+  <h2>¿Qué necesito para llegar a mi meta?</h2>
+  <div class="grid">
+    <div class="metric">
+      <span id="neededLabel">Calificación media pendiente · meta aritmética</span>
+      <strong id="needed">—</strong>
+    </div>
+    <div class="metric">
+      <span id="safeLabel">Nota común para asegurar meta CUT</span>
+      <strong id="safe">—</strong>
+    </div>
+  </div>
+  <p id="status" class="note" aria-live="polite"></p>
+
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const key = 'cut-cierre-v2-lite';
+
+for (let i = 1; i <= 5; i++) {
+  const l = document.createElement('label');
+  l.textContent = 'Materia ' + i;
+  l.innerHTML += `<input id="s${i}" type="number" min="0" max="10" step="0.01" placeholder="N/A" inputmode="decimal">`;
+  $('slots').append(l);
+}
+
+const slots = Array.from({length: 5}, (_, i) => $('s' + (i + 1)));
+const fields = [$('avg'), $('goal'), ...slots];
+
+try {
+  const old = JSON.parse(localStorage.getItem(key) || '{}');
+  fields.forEach(x => { if (old[x.id] != null) x.value = old[x.id]; });
+} catch {}
+
+const val = x => x.value !== '' && x.validity.valid ? x.valueAsNumber : null;
+const fmt = x => x.toFixed(2);
+const ceil2 = x => Math.max(0, Math.ceil((x - 1e-9) * 100) / 100);
+const set = (id, x) => { const el = $(id); if (el) el.textContent = x; };
+
+function calc() {
+  try {
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(fields.map(x => [x.id, x.value]))));
+  } catch {}
+
+  const a = val($('avg'));
+  const g = val($('goal'));
+  const known = slots.map(val).filter(x => x !== null);
+  const m = 5 - known.length;        // pendientes en parcial 4
+  const n = 20 - m;                  // notas ya integradas en el promedio general
+
+  set('needed', '—');
+  set('safe', '—');
+  set('status', '');
+  set('neededLabel', 'Calificación media pendiente · meta aritmética');
+  set('safeLabel', 'Nota común para asegurar meta CUT');
+  $('needed').style.color = ''; $('safe').style.color = '';
+
+  if (fields.some(x => x.value !== '' && !x.validity.valid)) {
+    set('status', 'Introduce notas válidas entre 0 y 10, con hasta dos decimales.');
+    return;
+  }
+  if (a === null || g === null) return;
+
+  const sum = a * n;
+  const ks = known.reduce((s, x) => s + x, 0);
+
+  if (sum - ks < -0.005 * n - 1e-9 || sum - ks > 150 + 0.005 * n + 1e-9) {
+    set('status', 'El promedio y las notas publicadas no son compatibles con 15 notas previas de 0 a 10.');
+    return;
+  }
+
+  const need = m ? ceil2((20 * g - sum) / m) : null;
+
+  const lowSum = Math.max(ks, sum - 0.005 * n);
+  const highSum = Math.min(150 + ks, sum + 0.005 * n);
+
+  function cutRange(x) {
+    const lo = (lowSum + m * x) / 20;
+    const hi = (highSum + m * x) / 20;
+    return [
+      Math.max(0, Math.floor((lo - 0.1) * 50 + 1e-8) / 50 + 0.02),
+      Math.min(10, Math.floor(hi * 50 + 1e-8) / 50)
+    ];
+  }
+
+  let safe = null;
+  if (m) {
+    for (let k = 0; k <= 1000; k++) {
+      const x = k / 100;
+      const [cutLo] = cutRange(x);
+      if (cutLo + 1e-9 >= g) {
+        safe = x;
+        break;
+      }
+    }
+  }
+
+  const maxArithmetic = (sum + m * 10) / 20;
+  const [cutMin, cutMax] = cutRange(10);
+  const color = ok => ok ? '#15803d' : '#b91c1c';
+  if (!m || need > 10) {
+    set('neededLabel', m ? 'Máximo promedio aritmético posible' : 'Promedio aritmético final');
+    set('needed', fmt(maxArithmetic));
+    $('needed').style.color = color(maxArithmetic + 1e-9 >= g);
+  } else {
+    set('needed', fmt(need));
+    $('needed').style.color = color(true);
+  }
+  if (!m || safe === null) {
+    set('safeLabel', m ? 'Máximo promedio CUT posible (estimado)' : 'Promedio CUT máximo estimado');
+    set('safe', fmt(cutMax));
+    $('safe').style.color = color(cutMax + 1e-9 >= g);
+  } else {
+    set('safe', fmt(safe));
+    $('safe').style.color = color(true);
+  }
+  if (safe === null || !m) {
+    set('status', 'Rango de calificación de CUT estimado: ' + fmt(cutMin) + '–' + fmt(cutMax));
+  }
+
+}
+
+document.addEventListener('input', calc);
+$('reset').onclick = () => {
+  fields.forEach(x => x.value = x.id === 'goal' ? '9.50' : '');
+  calc();
+};
+
+calc();
+</script>
+</body>
+</html>

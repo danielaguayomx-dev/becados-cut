@@ -43,7 +43,7 @@ button{border:0;background:#17324f;color:white;padding:12px 16px;border-radius:9
 
   <h2>Calificaciones publicadas · parcial 4</h2>
   <div class="slots" id="slots"></div>
-  <p class="note">.</p>
+  <p class="note">Las notas publicadas ya deben estar incluidas en el promedio general. Deja vacías las pendientes.</p>
 
   <label for="goal">Calificación deseada</label>
   <input id="goal" type="number" min="0" max="10" step="0.01" value="9.50">
@@ -64,6 +64,14 @@ button{border:0;background:#17324f;color:white;padding:12px 16px;border-radius:9
       <span id="safeLabel">Nota común para asegurar meta CUT</span>
       <strong id="safe">—</strong>
     </div>
+  </div>
+  <div class="metric" style="margin-top:12px">
+    <span>Máximo promedio alcanzable · obteniendo 10 en todas las pendientes</span>
+    <div class="grid" style="margin-top:10px">
+      <div><span>Aritmético</span><strong id="maxReal">—</strong></div>
+      <div><span>CUT · máximo estimado</span><strong id="maxCut">—</strong></div>
+    </div>
+    <p class="note" id="maxNote" style="margin-bottom:0"></p>
   </div>
   <p id="status" class="note" aria-live="polite"></p>
 
@@ -105,6 +113,8 @@ function calc() {
   const m = 5 - known.length;        // pendientes en parcial 4
   const n = 20 - m;                  // notas ya integradas en el promedio general
 
+  set('maxReal', '—'); set('maxCut', '—'); set('maxNote', '');
+  $('maxReal').style.color = ''; $('maxCut').style.color = '';
   set('needed', '—');
   set('safe', '—');
   set('status', '');
@@ -155,6 +165,11 @@ function calc() {
   const maxArithmetic = (sum + m * 10) / 20;
   const [cutMin, cutMax] = cutRange(10);
   const color = ok => ok ? '#15803d' : '#b91c1c';
+  set('maxReal', fmt(maxArithmetic));
+  set('maxCut', fmt(cutMax));
+  $('maxReal').style.color = color(maxArithmetic + 1e-9 >= g);
+  $('maxCut').style.color = color(cutMax + 1e-9 >= g);
+  set('maxNote', 'Rango CUT estimado: ' + fmt(cutMin) + '–' + fmt(cutMax) + '. ' + (m ? m + ' materia(s) pendiente(s) simuladas con 10.' : 'Todas las calificaciones publicadas.'));
   if (!m || need > 10) {
     set('neededLabel', m ? 'Máximo promedio aritmético posible' : 'Promedio aritmético final');
     set('needed', fmt(maxArithmetic));
